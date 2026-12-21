@@ -56,6 +56,17 @@ class NodeTypeService
     }
 
     /**
+     * Whether the node type exists and is, or inherits from, the given super type.
+     */
+    public function isOfType(string $nodeTypeName, string $superTypeName): bool
+    {
+        if (!$this->hasNodeType($nodeTypeName)) {
+            return false;
+        }
+        return $this->getNodeTypeManager()->getNodeType($nodeTypeName)->isOfType($superTypeName);
+    }
+
+    /**
      * @return object Neos 8 or Neos 9 NodeTypeManager
      */
     private function getNodeTypeManager(): object

@@ -37,6 +37,30 @@ UpAssist:
       # Set the additional prototypes to be created when creating a collection nodetype
       collection:
         - molecule
+    # PropType and default value per property type, used in the generated atomic prototypes.
+    # `rendering` (optional) replaces `templates.properties.rendering` for types that can't be printed as text.
+    # Add your own types here; `array<Some\Class>` falls back to `array`, any other type to `default`.
+    propertyTypes:
+      default:
+        propType: '${PropTypes.any}'
+        default: 'null'
+        rendering: '<!-- @Todo render %s -->'
+      string:
+        propType: '${PropTypes.string}'
+        default: "''"
+      integer:
+        propType: '${PropTypes.integer}'
+        default: '0'
+      float:
+        propType: '${PropTypes.float}'
+        default: '0.0'
+      boolean:
+        propType: '${PropTypes.boolean}'
+        default: 'false'
+      array:
+        propType: '${PropTypes.arrayOf(PropTypes.any)}'
+        default: 'null'
+        rendering: '<!-- @Todo render %s -->'
     # List of types you also want to create a CSS file
     renderCSS: ['template', 'organism', 'molecule', 'atom']
     # List of types you also want to create a JS file

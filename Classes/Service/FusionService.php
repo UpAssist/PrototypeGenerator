@@ -22,12 +22,29 @@ use Neos\Flow\Annotations as Flow;
  */
 class FusionService
 {
+    private const TYPE_DOCUMENT = 'document';
+    private const TYPE_COLLECTION = 'collection';
+    private const TYPE_CONTENT = 'content';
+    private const TYPE_DEFAULT = 'default';
+    private const ATOMIC_TYPES = ['atom', 'molecule', 'organism', 'template'];
+
+    private const SUPER_TYPES = [
+        self::TYPE_DOCUMENT => 'Neos.Neos:Document',
+        self::TYPE_COLLECTION => 'Neos.Neos:ContentCollection',
+        self::TYPE_CONTENT => 'Neos.Neos:Content',
+    ];
 
     /**
      * @var array
      * @Flow\InjectConfiguration
      */
     protected $configuration;
+
+    /**
+     * @var NodeTypeService
+     * @Flow\Inject
+     */
+    protected $nodeTypeService;
 
     /**
      * Generate the prototype including all related files
@@ -48,7 +65,7 @@ class FusionService
 
         foreach ($properties as $propertyKey => $propertyValue) {
             $propertiesDefinition .= $this->getPropertyDefinition($propertyKey, $propertyValue, $propertyDefinitionEpilogue) . $propertyDefinitionEpilogue;
-            $propertiesRendering .= $this->getPropertyRendering($propertyKey, $propertyRenderingEpilogue);
+            $propertiesRendering .= $this->getPropertyRendering($propertyKey, $propertyValue, $propertyRenderingEpilogue);
             $propertiesPropTypes .= $this->getPropertyPropType($propertyKey, $propertyValue, $propertiesPropTypesEpilogue);
             $propertiesDefault .= $this->getPropertyDefault($propertyKey, $propertyValue, $propertyDefaultEpilogue);
         }
@@ -75,6 +92,50 @@ class FusionService
     }
 
     /**
+     * Determine what kind of prototype this is: document, collection, content, one of the atomic types or default.
+     *
+     * Existing node types are recognized by their super types. The name is only used for prototypes
+     * without a node type (atoms, molecules, ...), for node types without one of the Neos super types
+     * and to choose between them when a node type has more than one (e.g. both content and collection).
+     *
+     * @param string $prototype
+     * @return string
+     */
+    public function getType(string $prototype): string
+    {
+        $types = [];
+        foreach (self::SUPER_TYPES as $type => $superType) {
+            if ($this->nodeTypeService->isOfType($prototype, $superType)) {
+                $types[] = $type;
+            }
+        }
+        $typeByName = $this->getTypeByName($prototype);
+
+        return $types === [] || in_array($typeByName, $types, true) ? $typeByName : $types[0];
+    }
+
+    /**
+     * @param string $prototype
+     * @return string
+     */
+    private function getTypeByName(string $prototype): string
+    {
+        $name = $this->getNameWithoutPackageKey($prototype);
+        foreach (self::ATOMIC_TYPES as $type) {
+            if (preg_match('/(^|\.)' . ucfirst($type) . '(\.|$)/', $name)) {
+                return $type;
+            }
+        }
+        foreach (['Collection' => self::TYPE_COLLECTION, 'Content' => self::TYPE_CONTENT, 'Document' => self::TYPE_DOCUMENT] as $namePart => $type) {
+            if (strpos($name, $namePart) !== false) {
+                return $type;
+            }
+        }
+
+        return self::TYPE_DEFAULT;
+    }
+
+    /**
      * Determine the inheritance type based on nodeType + configuration
      *
      * @param string $prototype
@@ -82,21 +143,11 @@ class FusionService
      */
     public function getInheritancePrototype(string $prototype): string
     {
-        switch ($prototype) {
-            case !empty(preg_match('/Content/', $prototype)):
-                $inheritancePrototype = $this->configuration['inheritance']['content'];
-                break;
-            case !empty(preg_match('/Collection/', $prototype)):
-                $inheritancePrototype = $this->configuration['inheritance']['collection'];
-                break;
-            case !empty(preg_match('/Document/', $prototype)):
-                $inheritancePrototype = $this->configuration['inheritance']['document'];
-                break;
-            default:
-                $inheritancePrototype = $this->configuration['inheritance']['default'];
-        }
+        $type = $this->getType($prototype);
 
-        return $inheritancePrototype;
+        return isset(self::SUPER_TYPES[$type])
+            ? $this->configuration['inheritance'][$type]
+            : $this->configuration['inheritance']['default'];
     }
 
     /**
@@ -107,33 +158,11 @@ class FusionService
      */
     public function getDefaultBaseRenderPrototype(string $prototype): string
     {
-        switch ($prototype) {
-            case !empty(preg_match('/Content/', $prototype)):
-                $baseRenderPrototype = $this->configuration['rendering']['content'][0];
-                break;
-            case !empty(preg_match('/Collection/', $prototype)):
-                $baseRenderPrototype = $this->configuration['rendering']['collection'][0];
-                break;
-            case !empty(preg_match('/Document/', $prototype)):
-                $baseRenderPrototype = $this->configuration['rendering']['document'][0];
-                break;
-            case !empty(preg_match('/Atom/', $prototype)):
-                $baseRenderPrototype = $this->configuration['rendering']['atom'];
-                break;
-            case !empty(preg_match('/Molecule/', $prototype)):
-                $baseRenderPrototype = $this->configuration['rendering']['molecule'];
-                break;
-            case !empty(preg_match('/Organism/', $prototype)):
-                $baseRenderPrototype = $this->configuration['rendering']['organism'];
-                break;
-            case !empty(preg_match('/Template/', $prototype)):
-                $baseRenderPrototype = $this->configuration['rendering']['template'];
-                break;
-            default:
-                $baseRenderPrototype = $this->configuration['rendering']['default'];
-        }
+        $type = $this->getType($prototype);
 
-        return $baseRenderPrototype;
+        return isset(self::SUPER_TYPES[$type])
+            ? $this->configuration['rendering'][$type][0]
+            : $this->configuration['rendering'][$type];
     }
 
     /**
@@ -144,21 +173,9 @@ class FusionService
      */
     public function getAdditionalPrototypes(string $prototype): array
     {
-        switch ($prototype) {
-            case !empty(preg_match('/Content/', $prototype)):
-                $prototypes = $this->configuration['rendering']['content'];
-                break;
-            case !empty(preg_match('/Collection/', $prototype)):
-                $prototypes = $this->configuration['rendering']['collection'];
-                break;
-            case !empty(preg_match('/Document/', $prototype)):
-                $prototypes = $this->configuration['rendering']['document'];
-                break;
-            default:
-                $prototypes = [];
-        }
+        $type = $this->getType($prototype);
 
-        return $prototypes;
+        return isset(self::SUPER_TYPES[$type]) ? $this->configuration['rendering'][$type] : [];
     }
 
     /**
@@ -186,12 +203,16 @@ class FusionService
      * Return the property rendering as a string
      *
      * @param string $property
+     * @param array $propertyValue
      * @param string $epilogue
      * @return string
      */
-    private function getPropertyRendering(string $property, string $epilogue = ''): string
+    private function getPropertyRendering(string $property, array $propertyValue, string $epilogue = ''): string
     {
-        return sprintf($this->configuration['templates']['properties']['rendering'], $property) . $epilogue;
+        $template = $this->getPropertyTypeConfiguration($propertyValue)['rendering']
+            ?? $this->configuration['templates']['properties']['rendering'];
+
+        return sprintf($template, $property) . $epilogue;
     }
 
     /**
@@ -204,8 +225,7 @@ class FusionService
      */
     private function getPropertyPropType(string $property, array $propertyValue, string $epilogue = ''): string
     {
-        $type = isset($propertyValue['type']) ? strtolower($propertyValue['type']) : 'string';
-        return $property . ' = ${PropTypes.' . $type . '}' . $epilogue;
+        return $property . ' = ' . $this->getPropertyTypeConfiguration($propertyValue)['propType'] . $epilogue;
     }
 
     /**
@@ -218,26 +238,32 @@ class FusionService
      */
     private function getPropertyDefault(string $property, array $propertyValue, string $epilogue): string
     {
+        return $property . ' = ' . $this->getPropertyTypeConfiguration($propertyValue)['default'] . $epilogue;
+    }
 
-        $value = "''";
-
-        if (isset($propertyValue['type'])) {
-            switch ($propertyValue['type']) {
-                case 'integer':
-                    $value = '0';
-                    break;
-                case 'reference':
-                case 'references':
-                    $value = 'null';
-                    break;
-            }
+    /**
+     * Look up the propType and default value for the type of a property in the `propertyTypes` setting.
+     * `array<Some\Class>` falls back to `array`, any other unknown type to `default`.
+     *
+     * @param array $propertyValue
+     * @return array
+     */
+    private function getPropertyTypeConfiguration(array $propertyValue): array
+    {
+        $propertyTypes = $this->configuration['propertyTypes'];
+        $type = $propertyValue['type'] ?? 'string';
+        if (strpos($type, 'array<') === 0 && !isset($propertyTypes[$type])) {
+            $type = 'array';
         }
 
-        return $property . ' = ' . $value . $epilogue;
+        return $propertyTypes[$type] ?? $propertyTypes[strtolower($type)] ?? $propertyTypes['default'];
     }
 
     /**
      * Determine the base render prototype
+     *
+     * For an atomic type this is the name of the node type's atomic prototype:
+     * `Vendor:Content.Text` and `Vendor:Text` both become `Vendor:Component.Molecule.Text`.
      *
      * @param string $baseRenderPrototype
      * @param string $prototype
@@ -245,14 +271,33 @@ class FusionService
      */
     private function getBaseRenderPrototype(string $baseRenderPrototype, string $prototype): string
     {
-        if (preg_match('/atom|molecule|organism|template/', $baseRenderPrototype)) {
-            $prototypeToReturn = str_replace([
-                'Document',
-                'Content',
-                'Collection'
-            ], $this->configuration['atomicBaseFolder'] . '.' . ucfirst($baseRenderPrototype), $prototype);
+        if (!in_array($baseRenderPrototype, self::ATOMIC_TYPES, true)) {
+            return $baseRenderPrototype;
         }
-        return !empty($prototypeToReturn) ? $prototypeToReturn : $baseRenderPrototype;
+
+        $atomicPrefix = ucfirst($baseRenderPrototype);
+        if (!empty($this->configuration['atomicBaseFolder'])) {
+            $atomicPrefix = $this->configuration['atomicBaseFolder'] . '.' . $atomicPrefix;
+        }
+
+        $nameParts = explode('.', $this->getNameWithoutPackageKey($prototype));
+        foreach ($nameParts as $index => $namePart) {
+            if (in_array($namePart, ['Document', 'Content', 'Collection', 'ContentCollection'], true)) {
+                $nameParts[$index] = $atomicPrefix;
+                return explode(':', $prototype)[0] . ':' . implode('.', $nameParts);
+            }
+        }
+
+        return explode(':', $prototype)[0] . ':' . $atomicPrefix . '.' . implode('.', $nameParts);
+    }
+
+    /**
+     * @param string $prototype
+     * @return string
+     */
+    private function getNameWithoutPackageKey(string $prototype): string
+    {
+        return explode(':', $prototype, 2)[1] ?? $prototype;
     }
 
     /**
@@ -269,8 +314,8 @@ class FusionService
      */
     private function getPrototype(array $configuration, string $prototype, string $inheritancePrototype, string $baseRenderPrototype, string $propertiesDefinition, string $propertiesRendering, string $propTypes): string
     {
-        switch ($prototype) {
-            case !empty(preg_match('/Content/', $prototype)):
+        switch ($this->getType($prototype)) {
+            case self::TYPE_CONTENT:
                 $prototype = sprintf($this->configuration['templates']['content'],
                     $configuration['comment'],
                     $prototype,
@@ -279,7 +324,7 @@ class FusionService
                     $this->getBaseRenderPrototype($baseRenderPrototype, $prototype)
                 );
                 break;
-            case !empty(preg_match('/Collection/', $prototype)):
+            case self::TYPE_COLLECTION:
                 $prototype = sprintf($this->configuration['templates']['collection'],
                     $configuration['comment'],
                     $prototype,
@@ -288,7 +333,7 @@ class FusionService
                     $this->getBaseRenderPrototype($baseRenderPrototype, $prototype)
                 );
                 break;
-            case !empty(preg_match('/Document/', $prototype)):
+            case self::TYPE_DOCUMENT:
                 $prototype = sprintf($this->configuration['templates']['document'],
                     $configuration['comment'],
                     $prototype,
@@ -297,7 +342,10 @@ class FusionService
                     $propertiesDefinition,
                 );
                 break;
-            case !empty(preg_match('/Atom|Molecule|Organism|Template/', $prototype)):
+            case 'atom':
+            case 'molecule':
+            case 'organism':
+            case 'template':
                 $prototype = sprintf($this->configuration['templates']['atomic'],
                     $configuration['comment'],
                     $prototype,
@@ -350,7 +398,7 @@ class FusionService
      * @param string|null $atomicPart
      * @return string
      */
-    public function getPrototypeName(string $prototype, string $atomicPart = null): string
+    public function getPrototypeName(string $prototype, ?string $atomicPart = null): string
     {
         $packageKey = $this->configuration['packageKey'];
         if (!empty($packageKey) && !strpos($prototype, ':')) {

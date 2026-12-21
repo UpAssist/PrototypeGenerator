@@ -21,7 +21,7 @@ Not anymore! 😃
 
 | Version | Neos |
 | --- | --- |
-| 1.1.x | 8.3, 8.4, 9.0, 9.1, 9.2 |
+| 1.1.x, 1.2.x | 8.3, 8.4, 9.0, 9.1, 9.2 |
 | 1.0.0 | Neos 9 only, and `generator:prototype` is broken: use 1.1 |
 | 0.3.x | Neos 8 |
 
@@ -98,16 +98,47 @@ There are a couple of commands at your disposal:
 - This is build with atomic fusion use in mind, but should be possible to be used without that.
 - Did I mention the generator created the content prototype and all atomic parts as well if you want it to? 😎
 
-## ⚠️ Warning [#1](https://github.com/UpAssist/PrototypeGenerator/issues/1#issue-1035464011)
-At this point determination of either Document, ContentCollection or Content types is done by the nodename, which will be changed in an upcoming version to look at the superType instead.
-Using this package now means you have to name your nodeType like this:
-- `Vendor.Package:Document.Page`
-- `Vendor.Package:Content.Text`
-- `Vendor.Package:Collection.Section` | `Vendor.Package:ContentCollection.Section`
+## 🧬 How the type is determined
+Whether a NodeType is a document, a collection or content is read from its super types, so you can name it any way you like:
+
+| Super type | Rendered as |
+| --- | --- |
+| `Neos.Neos:Document` | document |
+| `Neos.Neos:ContentCollection` | collection |
+| `Neos.Neos:Content` | content |
+
+The atomic parts get the name of the NodeType without its `Document`, `Content`, `Collection` or `ContentCollection` part: both `Vendor.Package:Content.Text` and `Vendor.Package:Text` get `Vendor.Package:Component.Molecule.Text`.
+The name only decides when a NodeType has none of these super types (e.g. a mixin), or more than one (e.g. both content and collection).
+
+## 🧩 Property types
+Every property gets a PropType and a default value that fit its type:
+
+| Property type | PropType | Default |
+| --- | --- | --- |
+| `string` (or no type) | `PropTypes.string` | `''` |
+| `integer` | `PropTypes.integer` | `0` |
+| `float` | `PropTypes.float` | `0.0` |
+| `boolean` | `PropTypes.boolean` | `false` |
+| `array`, `array<...>` | `PropTypes.arrayOf(PropTypes.any)` | `null` |
+| everything else (`DateTime`, `reference`, `references`, images, ...) | `PropTypes.any` | `null` |
+
+The types in the last two rows can't be printed as text, so the generated prototype gets a `<!-- @Todo render image -->` comment for them instead of `{props.image}`.
+
+Change them or add your own types in the settings (`rendering` is optional, the default is `{props.%s}`):
+
+```yaml
+UpAssist:
+  PrototypeGenerator:
+    propertyTypes:
+      'Neos\Media\Domain\Model\ImageInterface':
+        propType: "${PropTypes.instanceOf('Neos\\Media\\Domain\\Model\\ImageInterface')}"
+        default: 'null'
+        rendering: '<!-- @Todo render the image %s -->'
+```
 
 ## 🧠 Thought about but not yet implemented...
 - ~~Generate XLIFF files for all nodeTypes and defined language dimensions [#3](https://github.com/UpAssist/PrototypeGenerator/issues/3#issue-1035466387)~~
-- Implement more defaults for properties [#2](https://github.com/UpAssist/PrototypeGenerator/issues/2#issue-1035465542)
+- ~~Implement more defaults for properties [#2](https://github.com/UpAssist/PrototypeGenerator/issues/2#issue-1035465542)~~
 - ...
 
 ## 🤔 Afterthought...
