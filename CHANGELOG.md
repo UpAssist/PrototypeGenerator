@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.2.0](https://github.com/UpAssist/PrototypeGenerator/compare/1.1.0...1.2.0) (2026-12-21)
+
+
+### Features
+
+* the type of a node type (document, collection or content) is read from its super types instead of its name, so `Vendor.Package:Hero` works as well as `Vendor.Package:Content.Hero`. The name only decides for node types without these super types, or with more than one, closes [#1](https://github.com/UpAssist/PrototypeGenerator/issues/1)
+* PropTypes and default values for all property types, configurable in the new setting `propertyTypes`, closes [#2](https://github.com/UpAssist/PrototypeGenerator/issues/2)
+
+
+### Bug Fixes
+
+* `DateTime`, `array`, `reference(s)` and class types no longer generate a PropType that doesn't exist
+* properties that can't be printed as text (images, dates, arrays, references) get a `@Todo` comment in the generated markup instead of `{props.name}`, which failed to render as soon as the property had a value
+* `ContentCollection.*` node types are generated as a collection, with correctly named atomic prototypes
+* atomic prototypes with `Content`, `Collection` or `Document` in their name (e.g. `generator:molecule ContentCard`) use the atomic template
+
 ## [1.1.0](https://github.com/UpAssist/PrototypeGenerator/compare/1.0.0...1.1.0) (2026-11-19)
 
 
