@@ -130,7 +130,7 @@ class GeneratorCommandController extends CommandController
      * @param string|null $atomicPart
      * @throws FilesException
      */
-    private function generatePrototype(string $prototype, array $properties = [], bool $force = false, string $atomicPart = null): void
+    private function generatePrototype(string $prototype, array $properties = [], bool $force = false, ?string $atomicPart = null): void
     {
         if ($atomicPart) {
             $prototype = $this->fusionService->getPrototypeName($prototype, $atomicPart);
